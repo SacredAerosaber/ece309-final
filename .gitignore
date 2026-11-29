@@ -71,3 +71,6 @@ Testing/
 build/
 my_memories.txt
 *.zip
+
+# obsidian notes editor
+.obsidian/
