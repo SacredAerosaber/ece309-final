@@ -1,7 +1,7 @@
 # Final Project Design Log
 **Author:** Sam Bogomolov · **P2 code used:** instructor reference · **P3 code used:** instructor reference
 **Tools used:** Claude and Copilot were used to identify sources of compilation errors that occured when writing tests, as well as for learning
-about libraries such as <random> and library modules such as std::chrono.
+about libraries such as \<random\> and library modules such as std::chrono.
 
 ## 1. LRU cache: why get and put are O(1)
 get() on a middle node:  P->next = N;  N->prev = P;  X->prev = nullptr;  X->next = H;  H->prev = X;  head_ = X;
