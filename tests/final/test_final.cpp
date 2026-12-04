@@ -43,6 +43,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <random>
+#include <iostream>
 
 // =========================================================================
 // Memory — 4 examples
@@ -194,3 +196,530 @@ TEST(index_ranking_and_ties) {
 // =========================================================================
 
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
+
+// throws if top/pop called on empty heap
+TEST(heap_empty_throws) {
+    MinHeap<int> h;
+    CHECK_THROWS(h.top(), std::out_of_range);
+    CHECK_THROWS(h.pop(), std::out_of_range);
+}
+
+// top_k works for k = 0, k > n
+TEST(heap_top_k_edge_cases) {
+    std::vector<int> data = {1, 5, 4, 2, 3};
+    auto result = top_k(data, 0);
+    CHECK(result.empty());
+    auto result2 = top_k(data, 10);
+    CHECK_EQ(result2, (std::vector<int>{5, 4, 3, 2, 1}));
+}
+
+// top_k returns correct output (compared against std::sort)
+TEST(heap_top_k_sort) {
+    std::mt19937 rng(12345);
+    std::uniform_int_distribution<int> dist(-1000, 1000);
+
+    std::vector<int> data;
+    for (int i = 0; i < 1000; i++) {
+        data.push_back(dist(rng));
+    }
+
+    std::size_t k = 25;
+    auto result = top_k(data, k);
+
+    std::vector<int> expected = data;
+    std::sort(expected.begin(), expected.end(), std::greater<int>());
+    expected.resize(k);
+
+    CHECK_EQ(result, expected);
+}
+
+// prints top_k time for top 10 of 100,000 items vs std::sort time
+TEST(heap_top_k_timing) {
+    std::mt19937 rng(12345);
+    std::uniform_int_distribution<int> dist(-1000000, 1000000);
+
+    std::vector<int> data;
+    data.reserve(100000);
+
+    for (int i = 0; i < 100000; i++) {
+        data.push_back(dist(rng));
+    }
+
+    auto start = std::chrono::high_resolution_clock::now();
+
+    auto topk_result = top_k(data, 10);
+
+    auto end = std::chrono::high_resolution_clock::now();
+    auto topk_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
+
+    std::vector<int> sorted = data;
+
+    start = std::chrono::high_resolution_clock::now();
+
+    std::sort(sorted.begin(), sorted.end(), std::greater<int>());
+
+    end = std::chrono::high_resolution_clock::now();
+    auto sort_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
+
+    std::cout << "top_k: " << topk_ms.count() <<  " ms\n";
+    std::cout << "std::sort: " << sort_ms.count() << " ms\n";
+
+    CHECK(true);
+}
+
+// put() updates order of existing items
+TEST(lru_put_existing_updates) {
+    LruCache<std::string, int> cache(3);
+    cache.put("a", 1);
+    cache.put("b", 2);  
+    cache.put("c", 3);
+
+    cache.put("a", 100);
+
+    const int* p = cache.get("a");
+    REQUIRE(p != nullptr);
+    CHECK_EQ(*p, 100);  // a at front, value changed
+    CHECK_EQ(cache.stats().evictions, std::size_t{0});  // no evictions
+    CHECK_EQ(cache.size(), std::size_t{3}); // size == 3
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"a", "c", "b"}));
+}
+
+// lru proper function with capacity 0
+TEST(lru_capacity_zero) {
+    LruCache<std::string, int> cache(0);
+    cache.put("a", 1);
+    CHECK_EQ(cache.size(), std::size_t{0});
+    CHECK(!cache.contains("a"));
+    CHECK(cache.get("a") == nullptr);
+}
+
+// lru proper function with capacity 1
+TEST(lru_capacity_one) {
+    LruCache<std::string, int> cache(1);
+    cache.put("a", 1);
+    CHECK(cache.contains("a"));
+    cache.put("b", 2);
+    CHECK(cache.contains("b"));
+    CHECK(!cache.contains("a"));
+    CHECK_EQ(cache.stats().evictions, std::size_t{1});
+}
+
+// checks if lru can correctly operate when head, middle, or tail is erased
+TEST(lru_erase_head_middle_tail) {
+    LruCache<std::string, int> cache(3);
+    cache.put("a", 1);
+    cache.put("b", 2);  
+    cache.put("c", 3);
+    cache.erase("c");
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"b", "a"}));
+    cache.put("c", 3);
+    cache.erase("b");
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"c", "a"}));
+    cache.put("b", 2);
+    cache.erase("a");
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"b", "c"}));
+}
+
+// lru stats being properly calculated (evictions, hits, misses)
+TEST(lru_stats_count) {
+    LruCache<std::string, int> cache(3);
+    cache.put("a", 1);
+    cache.put("b", 2);  
+    cache.put("c", 3);
+    cache.put("d", 4);  // eviction 1
+    cache.put("e", 5);  // eviction 2
+    const int* p = cache.get("f");  // miss
+    REQUIRE(p == nullptr);
+    p = cache.get("d"); // hit
+    REQUIRE(p != nullptr);
+    CHECK_EQ(cache.stats().evictions, std::size_t{2});
+    CHECK_EQ(cache.stats().hits, std::size_t{1});
+    CHECK_EQ(cache.stats().misses, std::size_t{1});
+}
+
+// checks function of removing either leaf, node with 1 child, or root node
+TEST(bst_remove_leaf_onechild_root) {
+    MemoryIndex mems;
+    mems.insert({4, "d"});
+    mems.insert({2, "b"});
+    mems.insert({6, "f"});
+
+    REQUIRE(mems.remove(2));
+    CHECK(mems.find(2) == nullptr);
+    CHECK_EQ(mems.size(), std::size_t{2});
+    mems.insert({2, "b"});
+
+    mems.insert({5, "e"});
+    REQUIRE(mems.remove(6));
+    CHECK(mems.find(6) == nullptr);
+    CHECK(mems.find(5) != nullptr);
+    CHECK_EQ(mems.size(), std::size_t{3});
+
+    REQUIRE(mems.remove(4));
+    CHECK(mems.find(4) == nullptr);
+    CHECK(mems.find(5) != nullptr);
+    CHECK_EQ(mems.size(), std::size_t{2});
+}
+
+// checks if bst disallows duplicates
+TEST(bst_insert_duplicate) {
+    MemoryIndex mems;
+    CHECK(mems.insert({1, "a"}));
+    CHECK(!mems.insert({1, "b"}));
+
+    CHECK_EQ(mems.size(), std::size_t{1});
+}
+
+// calculating proper bst height
+TEST(bst_height) {
+    MemoryIndex mems;
+    mems.insert({3, "c"});
+    mems.insert({2, "b"});
+    mems.insert({1, "a"});
+    CHECK_EQ(mems.height(), std::size_t{3});
+}
+
+// print the height of bst from in-order vector (1-1000) vs out-of-order,
+// height should be much improved on out-of-order
+TEST(bst_printed) {
+    MemoryIndex mems_ordered;
+    std::vector<uint64_t> shuffled;
+    for (uint64_t i = 1; i < 1001; i++) {
+        mems_ordered.insert({i, ""});
+        shuffled.push_back(i);
+    }
+    std::mt19937 rng(12345);
+    std::shuffle(shuffled.begin(), shuffled.end(), rng);
+    MemoryIndex mems_shuffled;
+    for (uint64_t num : shuffled) {
+        mems_shuffled.insert({num, ""});
+    }
+    std::cout << "Ordered Height: " << mems_ordered.height() << "\n";
+    std::cout << "Shuffled Height: " << mems_shuffled.height() << "\n";
+}
+
+// pinned messages survive in context even if over budget
+TEST(ctx_pinned_survives) {
+    std::vector<ContextItem> items{
+        {Role::User, 50, true},
+        {Role::Tool, 50, false},
+        {Role::Assistant, 50, false}
+    };
+    ContextPlan plan = select_context(items, 50, 0);
+    CHECK(plan.keep.size() == 1);
+    CHECK_EQ(plan.keep, (std::vector<std::size_t>{0}));
+}
+
+// recent messages survive in context even if over budget
+TEST(ctx_keep_recent) {
+    std::vector<ContextItem> items{
+        {Role::User, 10, false},
+        {Role::Assistant, 10, false},
+        {Role::Tool, 10, false}
+    };
+    ContextPlan plan = select_context(items, 5, 100);
+
+    CHECK_EQ(plan.keep, (std::vector<std::size_t>{0, 1, 2}));
+    CHECK(plan.over_budget);
+}
+
+// protected messages survive in context even if over budget
+TEST(ctx_keep_protected_items) {
+    std::vector<ContextItem> items{
+        {Role::System, 60, false},
+        {Role::User, 60, true}
+    };
+
+    ContextPlan plan = select_context(items, 50, 0);
+
+    CHECK_EQ(plan.keep, (std::vector<std::size_t>{0, 1}));
+    CHECK_EQ(plan.total_tokens, std::size_t{120});
+    CHECK(plan.over_budget);
+}
+
+// 
+TEST(pol_allowlist_confim_deny) {
+    AllowlistPolicy p({"ls", "cat"});
+    CommandRequest req;
+    req.program = "ls";
+    CHECK(p.evaluate(req).kind == Decision::Kind::Allow);
+    req.program = "rm";
+    CHECK(p.evaluate(req).kind == Decision::Kind::Deny);
+}
+
+TEST(pol_argument_patterns_confirm_deny) {
+    ArgumentPatternPolicy p({"rm", "-rf /"});
+    CommandRequest safe;
+    safe.program = "cat";
+    safe.args = {"file.txt"};
+    CHECK(p.evaluate(safe).kind == Decision::Kind::Allow);
+    CommandRequest semicolon;
+    semicolon.program = "cat";
+    semicolon.args = {"a;", "rm", "b"};
+    CHECK(p.evaluate(semicolon).kind == Decision::Kind::Deny);
+}
+
+TEST(pol_confirm_policy) {
+    ConfirmPolicy p({"git", "python3"});
+    CommandRequest req;
+    req.program = "git";
+
+    CHECK(p.evaluate(req).kind == Decision::Kind::Ask);
+
+    req.program = "ls";
+
+    CHECK(p.evaluate(req).kind == Decision::Kind::Allow);
+}
+
+TEST(pol_zero_limit_empty_and_nested_chain) {
+    ManualClock clock(0);
+    RateLimitPolicy p(0, 10.0, clock);
+
+    CommandRequest req;
+    req.program = "ls";
+
+    CHECK(p.evaluate(req).kind == Decision::Kind::Deny);
+}
+
+TEST(pol_empty_chain_denies) {
+    PolicyChain chain;
+
+    CommandRequest req;
+    req.program = "ls";
+
+    Decision d = chain.evaluate(req);
+
+    CHECK(d.kind == Decision::Kind::Deny);
+    CHECK_EQ(d.policy, std::string("chain"));
+}
+
+TEST(pol_nested_chain_leaf_policy_name) {
+    auto inner = std::make_unique<PolicyChain>();
+
+    REQUIRE(inner->add(std::make_unique<FixedPolicy>(Decision::Kind::Allow, "inner_ok")));
+    REQUIRE(inner->add(std::make_unique<FixedPolicy>(Decision::Kind::Deny, "leaf")));
+
+    PolicyChain outer;
+
+    REQUIRE(outer.add(std::make_unique<FixedPolicy>(Decision::Kind::Allow, "outer_ok")));
+    REQUIRE(outer.add(std::move(inner)));
+
+    CommandRequest req;
+    req.program = "ls";
+
+    Decision d = outer.evaluate(req);
+
+    CHECK(d.kind == Decision::Kind::Deny);
+    CHECK_EQ(d.policy, std::string("leaf"));
+}
+
+TEST(graph_unknown_root) {
+    DepGraph g;
+
+    std::vector<std::string> order;
+    std::string error;
+
+    CHECK(!g.order_from("missing", &order, &error));
+    CHECK_EQ(error, std::string("unknown: missing"));
+}
+
+TEST(graph_missing_dependency) {
+    DepGraph g;
+
+    g.add_node("a");
+    g.add_edge("a", "b");
+
+    std::vector<std::string> order;
+    std::string error;
+
+    CHECK(!g.order_from("a", &order, &error));
+
+    CHECK_EQ(
+        error,
+        std::string("missing: b (required by a)")
+    );
+}
+
+TEST(graph_self_loop) {
+    DepGraph g;
+
+    g.add_node("a");
+    g.add_edge("a", "a");
+
+    std::vector<std::string> order;
+    std::string error;
+
+    CHECK(!g.order_from("a", &order, &error));
+
+    CHECK_EQ(error, std::string("cycle: a -> a"));
+}
+
+TEST(graph_three_node_cycle) {
+    DepGraph g;
+
+    g.add_node("a");
+    g.add_node("b");
+    g.add_node("c");
+
+    g.add_edge("a", "b");
+    g.add_edge("b", "c");
+    g.add_edge("c", "a");
+
+    std::vector<std::string> order;
+    std::string error;
+
+    CHECK(!g.order_from("a", &order, &error));
+
+    CHECK_EQ(
+        error,
+        std::string("cycle: a -> b -> c -> a")
+    );
+}
+
+TEST(graph_chain) {
+    DepGraph g;
+
+    g.add_node("a");
+    g.add_node("b");
+    g.add_node("c");
+
+    g.add_edge("a", "b");
+    g.add_edge("b", "c");
+
+    std::vector<std::string> order;
+    std::string error;
+
+    REQUIRE(g.order_from("a", &order, &error));
+
+    CHECK_EQ(
+        order,
+        (std::vector<std::string>{"c", "b", "a"})
+    );
+}
+
+TEST(graph_dependents_order) {
+    DepGraph g;
+
+    for (const char* s : {"a","b","c","d","e"}) {
+        g.add_node(s);
+    }
+
+    g.add_edge("b", "a");
+    g.add_edge("c", "a");
+    g.add_edge("d", "b");
+    g.add_edge("e", "c");
+
+    CHECK_EQ(
+        g.dependents("a"),
+        (std::vector<std::string>{"b", "c", "d", "e"})
+    );
+}
+
+TEST(graph_dependents_unknown_name) {
+    DepGraph g;
+
+    CHECK_EQ(
+        g.dependents("does_not_exist"),
+        (std::vector<std::string>{})
+    );
+}
+
+TEST(graph_dependents_cycle) {
+    DepGraph g;
+
+    g.add_node("a");
+    g.add_node("b");
+    g.add_node("c");
+
+    g.add_edge("a", "b");
+    g.add_edge("b", "c");
+    g.add_edge("c", "a");
+
+    auto dep = g.dependents("a");
+
+    CHECK_EQ(
+        dep,
+        (std::vector<std::string>{"c", "b"})
+    );
+}
+
+TEST(index_postings_once) {
+    SkillIndex ix;
+
+    ix.add(0, "cat cat cat cat");
+
+    REQUIRE(ix.postings("cat") != nullptr);
+
+    CHECK_EQ(
+        *ix.postings("cat"),
+        (std::vector<std::size_t>{0})
+    );
+}
+
+TEST(index_empty_query) {
+    SkillIndex ix;
+
+    ix.add(0, "hello world");
+
+    CHECK_EQ(
+        ix.search("", 10),
+        (std::vector<std::size_t>{})
+    );
+}
+
+TEST(index_zero_k) {
+    SkillIndex ix;
+
+    ix.add(0, "hello world");
+
+    CHECK_EQ(
+        ix.search("hello", 0),
+        (std::vector<std::size_t>{})
+    );
+}
+
+TEST(index_timing_print) {
+    for (int n : {100, 1000, 5000}) {
+        SkillIndex ix;
+        std::vector<std::string> docs;
+
+        for (int i = 0; i < n; i++) {
+            std::string text = "alpha beta gamma delta";
+            docs.push_back(text);
+            ix.add(i, text);
+        }
+
+        const int queries = 1000;
+
+        auto start = std::chrono::steady_clock::now();
+
+        for (int i = 0; i < queries; i++) {
+            ix.search("alpha gamma", 10);
+        }
+
+        auto end = std::chrono::steady_clock::now();
+
+        auto index_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                end - start).count() / double(queries);
+
+        start = std::chrono::steady_clock::now();
+
+        for (int i = 0; i < queries; i++) {
+            linear_search(docs, "alpha gamma", 10);
+        }
+
+        end = std::chrono::steady_clock::now();
+
+        auto linear_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                end - start).count() / double(queries);
+
+        std::cout
+            << n << " docs: "
+            << "index=" << index_us << " us/query, "
+            << "linear=" << linear_us << " us/query\n";
+    }
+
+    CHECK(true);
+}

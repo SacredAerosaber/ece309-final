@@ -80,11 +80,11 @@ private:
     }
     // Sifts a new node down until it is smaller or equal to both children
     void sift_down(std::size_t i) {
-        while (2*i + 1 < data_.size()) {
-            std::size_t left = 2*i + 1;
-            std::size_t right = 2*i + 2;
-            std::size_t child = left; // child defaults to left
-            if ((right < data_.size()) && (less_(data_[right], data_[left]))) { // check if right exists AND smaller than left
+        while (2 * i + 1 < data_.size()) {
+            std::size_t left = 2 * i + 1;
+            std::size_t right = 2 * i + 2;
+            std::size_t child = left; // try left first
+            if ((right < data_.size()) && (less_(data_[right], data_[child]))) { // check if right exists AND smaller than left
                 child = right;
             }
             if (less_(data_[child], data_[i])) {    // check if child smaller than i
@@ -126,7 +126,8 @@ std::vector<T> top_k(const std::vector<T>& items, std::size_t k, Less less = Les
 
     std::vector<T> result;
     while (!heap.empty()) {
-        result.push_back(heap.pop());   // put heap in result vector
+        result.push_back(heap.top());   // put heap in result vector
+        heap.pop(); // pop top
     }
     std::reverse(result.begin(), result.end()); // flip from smallest first to largest first
     return result;

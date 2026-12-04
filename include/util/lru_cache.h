@@ -69,21 +69,24 @@ public:
             return; // capacity is 0, do nothing
         }
         auto it = map_.find(key);
-        if (it != map_.end()) {
-            it->second->value = std::move(value);  // replace value
-            move_to_front(it->second);  // mark MRU
+
+        if (it != map_.end()) { // key exists
+            Node* n = it->second;
+            n->value = std::move(value);  // replace value using std::move to avoid a copy
+            move_to_front(n);  // mark MRU
             return;
         }
-        if (map_.size() >= capacity_) {
+
+        if (map_.size() >= capacity_) { // cache is full, must evict LRU node
             Node* victim = tail_;
             map_.erase(victim->key);
             unlink(victim);
             delete victim;
             stats_.evictions++;
         }
-        Node* n = new Node{key, std::move(value), nullptr, nullptr};
-        push_front(n);
-        map_[key] = n;
+        Node* node = new Node{key, std::move(value), nullptr, nullptr};
+        push_front(node);
+        map_[key] = node;
     }
 
     // True if the key is cached. Does NOT change recency or stats.

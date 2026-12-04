@@ -137,32 +137,33 @@ MemoryIndex::Node* MemoryIndex::remove_node(Node* n, std::uint64_t id, bool* rem
     if (!n) {   // n does not exist, return nullptr
         return nullptr;
     }
+    // search
     if (id < n->rec.id) {   // id is smaller
         n->left = remove_node(n->left, id, removed);
         return n;
     }
-    if (id > n->rec.id) {
+    if (id > n->rec.id) {   // id is larger
         n->right = remove_node(n->right, id, removed);
         return n;
     }
-    *removed = true;    // id is not smaller or larger and exists, must be found
-    if (!n->left) { // no children or right child only
+    *removed = true;    // id is not smaller or larger and exists, it must already be found
+    // removal
+    if (!n->left) { // no children or right child only (case 1 or case 2 with right child)
         Node* r = n->right; // r takes place of n
         delete n;
         return r;   // return new root
     }
-    if (!n->right) {    // left child only
+    if (!n->right) {    // left child only (case 2 with left child)
         Node* r = n->left;  // r takes place of n
         delete n;
         return r;   // return new root
     }
-    // 2 children, use successor trick
+    // 2 children, find in-order successor (case 3)
     Node* successor = n->right;
     while (successor->left) {   // find smallest node greater than n
         successor = successor->left;
     }
     n->rec = successor->rec;    // swap successor memory record into Node n
-    bool dummy = false; // dummy boolean, so we can use pointer to its location
-    n->right = remove_node(n->right, successor->rec.id, &dummy);    // remove the successor node, we already swapped the memory record
+    n->right = remove_node(n->right, successor->rec.id, removed);    // remove the successor node, we already swapped the memory record
     return n;
 }
