@@ -42,8 +42,9 @@ could look like the following: 1 -> 2, after which 2 is visited, then 1 -> 3 -> 
 there is no real cycle. A 3 color DFS avoids this because B would become black when it was visited, and black nodes are skipped in the cycle check.
 
 ## 5. Inverted index vs. linear scan
-Below is the timing table for an inverted index vs. linear scan on 100, 1000, and 5000 documents with query "alpha gamma". The trend shows that the index and linear search both are roughly O(n) 
-as they grow proportionally to the document number. The inverted indexes scale much better, though, because it has a substantially faster query at each dataset size.
+Below is the timing table for an inverted index vs. linear scan on 100, 1000, and 5000 documents with query "alpha gamma". This query matches what was indexed in every document: "alpha beta gamme delta", so it 
+showcases performance in the worst-case. The trend shows that the index and linear search both are roughly O(n) as they grow proportionally to the document number. The inverted indexes scale 
+much better, though, because it has a substantially faster query at each dataset size.
 
 | documents | index (ms/query) | linear (ms/query) |
 |---|---|---|

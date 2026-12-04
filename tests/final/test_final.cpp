@@ -45,6 +45,8 @@
 #include <vector>
 #include <random>
 #include <iostream>
+#include <algorithm>
+#include <chrono>
 
 // =========================================================================
 // Memory — 4 examples
@@ -437,8 +439,8 @@ TEST(ctx_keep_protected_items) {
     CHECK(plan.over_budget);
 }
 
-// 
-TEST(pol_allowlist_confim_deny) {
+// allowlist allows a listed program and denies an unlisted one
+TEST(pol_allowlist) {
     AllowlistPolicy p({"ls", "cat"});
     CommandRequest req;
     req.program = "ls";
@@ -447,8 +449,9 @@ TEST(pol_allowlist_confim_deny) {
     CHECK(p.evaluate(req).kind == Decision::Kind::Deny);
 }
 
-TEST(pol_argument_patterns_confirm_deny) {
-    ArgumentPatternPolicy p({"rm", "-rf /"});
+// pattern policy allows a clean command and denies one containing a forbidden pattern ("rm")
+TEST(pol_argument_patterns) {
+    ArgumentPatternPolicy p({"rm", "-rf /", ";"});
     CommandRequest safe;
     safe.program = "cat";
     safe.args = {"file.txt"};
@@ -459,6 +462,7 @@ TEST(pol_argument_patterns_confirm_deny) {
     CHECK(p.evaluate(semicolon).kind == Decision::Kind::Deny);
 }
 
+// confirm policy asks for a listed program and allows an unlisted one
 TEST(pol_confirm_policy) {
     ConfirmPolicy p({"git", "python3"});
     CommandRequest req;
@@ -471,7 +475,8 @@ TEST(pol_confirm_policy) {
     CHECK(p.evaluate(req).kind == Decision::Kind::Allow);
 }
 
-TEST(pol_zero_limit_empty_and_nested_chain) {
+// a rate limit with max 0 denies every request
+TEST(pol_zero_limit) {
     ManualClock clock(0);
     RateLimitPolicy p(0, 10.0, clock);
 
@@ -481,6 +486,7 @@ TEST(pol_zero_limit_empty_and_nested_chain) {
     CHECK(p.evaluate(req).kind == Decision::Kind::Deny);
 }
 
+// an empty chain denies by default, with policy name "chain"
 TEST(pol_empty_chain_denies) {
     PolicyChain chain;
 
@@ -493,6 +499,7 @@ TEST(pol_empty_chain_denies) {
     CHECK_EQ(d.policy, std::string("chain"));
 }
 
+// a Deny from a nested chain is returned unchanged, naming the leaf policy
 TEST(pol_nested_chain_leaf_policy_name) {
     auto inner = std::make_unique<PolicyChain>();
 
@@ -513,6 +520,7 @@ TEST(pol_nested_chain_leaf_policy_name) {
     CHECK_EQ(d.policy, std::string("leaf"));
 }
 
+// order_from on a name that is not a node fails with "unknown: <name>"
 TEST(graph_unknown_root) {
     DepGraph g;
 
@@ -523,6 +531,7 @@ TEST(graph_unknown_root) {
     CHECK_EQ(error, std::string("unknown: missing"));
 }
 
+// a requirement that is not a node fails with "missing: <x> (required by <y>)"
 TEST(graph_missing_dependency) {
     DepGraph g;
 
@@ -540,6 +549,7 @@ TEST(graph_missing_dependency) {
     );
 }
 
+// a node that requires itself reports "cycle: a -> a"
 TEST(graph_self_loop) {
     DepGraph g;
 
@@ -554,6 +564,7 @@ TEST(graph_self_loop) {
     CHECK_EQ(error, std::string("cycle: a -> a"));
 }
 
+// a -> b -> c -> a reports the full cycle path
 TEST(graph_three_node_cycle) {
     DepGraph g;
 
@@ -576,6 +587,7 @@ TEST(graph_three_node_cycle) {
     );
 }
 
+// a plain chain loads dependencies first, ending with the root
 TEST(graph_chain) {
     DepGraph g;
 
@@ -597,6 +609,7 @@ TEST(graph_chain) {
     );
 }
 
+// dependents come nearest first, alphabetical within the same distance
 TEST(graph_dependents_order) {
     DepGraph g;
 
@@ -615,6 +628,7 @@ TEST(graph_dependents_order) {
     );
 }
 
+// dependents of a name that is not a node is empty
 TEST(graph_dependents_unknown_name) {
     DepGraph g;
 
@@ -624,6 +638,7 @@ TEST(graph_dependents_unknown_name) {
     );
 }
 
+// dependents terminates on a cycle and never includes the starting node
 TEST(graph_dependents_cycle) {
     DepGraph g;
 
@@ -643,6 +658,7 @@ TEST(graph_dependents_cycle) {
     );
 }
 
+// a word repeated in one document posts that doc id only once
 TEST(index_postings_once) {
     SkillIndex ix;
 
@@ -656,6 +672,7 @@ TEST(index_postings_once) {
     );
 }
 
+// an empty query returns no results
 TEST(index_empty_query) {
     SkillIndex ix;
 
@@ -667,6 +684,7 @@ TEST(index_empty_query) {
     );
 }
 
+// k == 0 returns no results even when documents match
 TEST(index_zero_k) {
     SkillIndex ix;
 
@@ -678,6 +696,7 @@ TEST(index_zero_k) {
     );
 }
 
+// prints average time per query for search vs linear_search at 100, 1,000 and 5,000 documents
 TEST(index_timing_print) {
     for (int n : {100, 1000, 5000}) {
         SkillIndex ix;

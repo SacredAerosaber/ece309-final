@@ -29,7 +29,7 @@ ContextPlan select_context(const std::vector<ContextItem>& items,
         if (i >= first_recent) {  // never drop recent messages
             continue;
         }
-        heap.push({(drop_rank(items[i].role), i)});   // add pair to heap
+        heap.push({drop_rank(items[i].role), i});   // add pair to heap
     }
 
     while (total > budget && !heap.empty()) {  // pop heap until tokens within budget or heap empty
